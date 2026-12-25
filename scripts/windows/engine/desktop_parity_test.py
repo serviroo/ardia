@@ -39,7 +39,6 @@ WINDOWS_ONLY_TAB_HOOKS = {
 DESKTOP_EXTENSION_HOOK_GAPS = {
     'g_ardia_extension_installed': "the desktop hosts keep Chromium's own install confirmation, which anchors to their Views",
     'g_ardia_hidden_from_extensions': "the desktop hosts have no browser window of Ardia's own pages to hide",
-    'g_ardia_open_action_popup': 'an extension that opens its own popup is refused on Linux and Windows (#16206)',
 }
 BANNED_IN_HOSTS = ('ui::ScopedClipboardWriter', 'ui::Clipboard::GetForCurrentThread',
                    'TemplateURLServiceFactory::GetForProfile')
@@ -193,7 +192,8 @@ class DesktopHostParityTests(unittest.TestCase):
             mac |= set(re.findall(installs, strip_comments(path.read_text())))
         wanted = {name for name in declared & mac if 'extension' in name or 'action_popup' in name}
         self.assertIn('g_ardia_extension_side_panel', wanted)
-        shared = strip_comments((DESKTOP / 'ac_desktop_engine_ops.cc').read_text())
+        shared = strip_comments(''.join((DESKTOP / name).read_text() for name in (
+            'ac_desktop_engine_ops.cc', 'ac_desktop_extension_requests.cc')))
         for host, start, stop in (
             ('linux', body(self.linux, r'bool StartLibrary\('), body(self.linux, r'void StopLibrary\(')),
             ('windows', body(self.win_host, r'void Host::Start\(\)'), body(self.win_host, r'void Host::Stop\(\)')),
@@ -206,6 +206,18 @@ class DesktopHostParityTests(unittest.TestCase):
                 self.assertEqual(sorted(wanted - owned), sorted(DESKTOP_EXTENSION_HOOK_GAPS))
         for name, reason in DESKTOP_EXTENSION_HOOK_GAPS.items():
             self.assertGreaterEqual(len(reason), 20, name)
+    def test_both_hosts_answer_extension_popups_for_their_lifetime(self):
+        self.assertIn('ardia::desktop::InstallDesktopExtensionRequests(', body(self.linux, r'bool StartLibrary\('))
+        self.assertIn('ardia::desktop::InstallDesktopExtensionRequests(', body(self.win_host, r'void Host::Start\(\)'))
+        for host, source in (('linux', self.linux), ('windows', self.win_host)):
+            with self.subTest(host=host):
+                self.assertEqual(source.count('UninstallDesktopExtensionRequests();'),
+                                 source.count('UninstallDesktopExtensionInstallPrompt();'))
+        view = (DESKTOP / 'ac_desktop_extension_view.cc').read_text()
+        opened = body(view, r'DesktopExtensionView::Open\(')
+        self.assertLess(opened.index('TakePendingExtensionPopup('), opened.index('CreateRendererSoon()'))
+        self.assertIn('std::move(shown_).Run(', body(view, r'void DesktopExtensionView::OnLoaded\(\)'))
+        self.assertIn('std::move(shown_).Run(nullptr);', body(view, r'DesktopExtensionView::~DesktopExtensionView\(\)'))
 
     def test_windows_install_prompts_name_profiles_the_way_the_host_does(self):
         profiles = strip_comments((WIN / 'profiles.cc').read_text())

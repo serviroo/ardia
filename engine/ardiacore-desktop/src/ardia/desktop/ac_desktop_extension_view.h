@@ -14,6 +14,7 @@
 #include "chrome/browser/profiles/profile_observer.h"
 #include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+#include "chrome/browser/ui/extensions/extension_popup_types.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "extensions/browser/extension_host_registry.h"
 #include "extensions/browser/extension_registry.h"
@@ -139,6 +140,7 @@ class DesktopExtensionView : public extensions::ExtensionView,
   Resized resized_;
   base::OnceClosure closed_;
   base::OnceCallback<void(gfx::NativeWindow)> before_widget_close_;
+  ShowPopupCallback shown_;
   PopupSizeReport report_;
   gfx::Size maximum_size_;
   gfx::RoundedCornersF corner_radii_;

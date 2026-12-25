@@ -5,6 +5,7 @@
 #include <memory>
 #include <utility>
 
+#include "ardia/desktop/ac_desktop_extension_requests.h"
 #include "base/functional/bind.h"
 #include "base/task/single_thread_task_runner.h"
 #include "chrome/browser/extensions/extension_view_host.h"
@@ -96,6 +97,9 @@ std::unique_ptr<DesktopExtensionView> DesktopExtensionView::Open(
       std::move(host), browser, kind, std::move(resized), std::move(closed),
       std::move(options.before_widget_close)));
   view->BuildWidget(std::move(options.configure_params));
+  if (kind == DesktopExtensionViewKind::kPopup) {
+    view->shown_ = TakePendingExtensionPopup(profile, extension->id());
+  }
   view->host_->CreateRendererSoon();
   return view;
 }
@@ -128,6 +132,9 @@ DesktopExtensionView::DesktopExtensionView(
 DesktopExtensionView::~DesktopExtensionView() {
   weak_factory_.InvalidateWeakPtrs();
   closed_.Reset();
+  if (shown_) {
+    std::move(shown_).Run(nullptr);
+  }
   Observe(nullptr);
   if (web_view_) {
     web_view_->SetWebContents(nullptr);
@@ -287,7 +294,12 @@ bool DesktopExtensionView::HandleKeyboardEvent(
   return false;
 }
 
-void DesktopExtensionView::OnLoaded() {}
+void DesktopExtensionView::OnLoaded() {
+  if (shown_) {
+    std::move(shown_).Run(host_->document_element_available() ? host_.get()
+                                                              : nullptr);
+  }
+}
 
 void DesktopExtensionView::RenderFrameHostChanged(
     content::RenderFrameHost* old_host,

@@ -15,6 +15,7 @@
 #include "ardia/desktop/ac_desktop_clipboard.h"
 #include "ardia/desktop/ac_desktop_engine_api.h"
 #include "ardia/desktop/ac_desktop_engine_ops.h"
+#include "ardia/desktop/ac_desktop_extension_requests.h"
 #include "ardia/desktop/ac_desktop_extension_view_policy.h"
 #include "ardia/desktop/ac_desktop_ruleset_hold.h"
 #include "ardia/desktop/ac_desktop_swipe_back.h"
@@ -599,6 +600,7 @@ void Host::Start() {
       }),
       ProfileDisplayNames());
   ardia::desktop::InstallDesktopExtensionSidePanel(
+  ardia::desktop::InstallDesktopExtensionRequests(
       base::BindRepeating([](base::DictValue event) {
         Emit("bridge", std::move(event));
       }));
@@ -657,6 +659,7 @@ void Host::Stop() {
   g_ardia_linux_unhandled_key = nullptr;
   ardia::desktop::UninstallDesktopExtensionInstallPrompt();
   ardia::desktop::UninstallDesktopExtensionSidePanel();
+  ardia::desktop::UninstallDesktopExtensionRequests();
   while (!parents_.empty()) {
     UnwatchParent(*parents_.begin());
   }
