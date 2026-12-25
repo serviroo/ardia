@@ -7,11 +7,13 @@ import { fired } from "ardia/shortcuts";
 import {
   COMMAND_KEY,
   LineSplitter,
+  MESSAGE_PAGE,
   appendAssistant,
   appendBounded,
   appendLog,
   commandFor,
   exitProblem,
+  firstShown,
   hostOf,
   parseEvent,
   promptWithContext,
@@ -83,6 +85,7 @@ function Bubble(props: { message: Message }) {
 export default function SideChat(_props: {}, cx: ViewContext<{}>) {
   const [tab, setTab] = cx.useState<TabContext>(() => active());
   const [messages, setMessages] = cx.useState<Message[]>([]);
+  const [shown, setShown] = cx.useState<number>(MESSAGE_PAGE);
   const [log, setLog] = cx.useState<string[]>([]);
   const [draft, setDraft] = cx.useState<string>("");
   const [busy, setBusy] = cx.useState<boolean>(false);
@@ -147,6 +150,7 @@ export default function SideChat(_props: {}, cx: ViewContext<{}>) {
         run.current = idle();
         setBusy(false);
         setMessages([]);
+        setShown(MESSAGE_PAGE);
         setLog([]);
       } else if (event.command === "opencode-sidechat.stop") {
         stop();
@@ -185,6 +189,8 @@ export default function SideChat(_props: {}, cx: ViewContext<{}>) {
     }
   };
 
+  const first = firstShown(messages.length, shown);
+
   return (
     <div class="flex flex-col size-full bg-background text-foreground">
       <div class="flex flex-row items-center justify-between gap-2 px-3 py-2 shrink-0">
@@ -192,8 +198,16 @@ export default function SideChat(_props: {}, cx: ViewContext<{}>) {
         <Pill tab={tab} />
       </div>
       <div class="flex flex-col flex-1 min-h-0 gap-3 px-3 py-2 overflow-y-scroll">
-        {messages.map((message, index) => (
-          <Bubble key={index} message={message} />
+        {first > 0 ? (
+          <div
+            class="self-center px-3 py-1 rounded-full bg-surface-hover text-xs cursor-pointer"
+            onClick={() => setShown((count) => count + MESSAGE_PAGE)}
+          >
+            Show earlier messages
+          </div>
+        ) : null}
+        {messages.slice(first).map((message, index) => (
+          <Bubble key={first + index} message={message} />
         ))}
       </div>
       {log.length > 0 ? (

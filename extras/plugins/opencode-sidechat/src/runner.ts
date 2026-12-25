@@ -3,6 +3,7 @@ export const COMMAND_KEY = "command";
 export const MAX_LINE = 1024 * 1024;
 export const MAX_LOG = 500;
 export const MAX_STDERR = 4096;
+export const MESSAGE_PAGE = 30;
 
 export type TabContext = {
   id: string;
@@ -114,6 +115,10 @@ export function appendAssistant(messages: Message[], text: string, error = false
   if (open && !error) return [...messages.slice(0, -1), { ...last, text: last.text + text }];
   if (open && error && last.text === "") return [...messages.slice(0, -1), { role: "assistant", text, error }];
   return [...messages, { role: "assistant", text, error }];
+}
+
+export function firstShown(total: number, shown: number): number {
+  return Math.max(0, total - shown);
 }
 
 export function appendBounded(text: string, chunk: string, limit: number = MAX_STDERR): string {

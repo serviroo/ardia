@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { Turns, acceptsOutput, adopt, launch } from "../src/session.ts";
 import type { Started } from "../src/session.ts";
-import { withoutPendingReply } from "../src/runner.ts";
+import { MESSAGE_PAGE, firstShown, withoutPendingReply } from "../src/runner.ts";
 
 type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void };
 
@@ -150,4 +150,11 @@ test("a runner that exits before spawn resolves still replays its buffered answe
   assert.deepEqual(closed, [4]);
   assert.deepEqual(heard, ["answer"]);
   assert.deepEqual(finished, [0]);
+});
+
+test("a long chat draws its latest messages and reaches the first one page by page", () => {
+  assert.equal(firstShown(0, MESSAGE_PAGE), 0);
+  assert.equal(firstShown(MESSAGE_PAGE, MESSAGE_PAGE), 0);
+  assert.equal(firstShown(1000, MESSAGE_PAGE), 1000 - MESSAGE_PAGE);
+  assert.equal(firstShown(MESSAGE_PAGE + 1, MESSAGE_PAGE * 2), 0);
 });
