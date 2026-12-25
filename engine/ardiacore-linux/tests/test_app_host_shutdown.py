@@ -138,6 +138,10 @@ int extension_side_panel_uninstalls = 0;
 namespace ardia::desktop {
 void UninstallDesktopExtensionInstallPrompt() { ++extension_install_prompt_uninstalls; }
 void UninstallDesktopExtensionSidePanel() { ++extension_side_panel_uninstalls; }
+int extension_request_uninstalls = 0;
+namespace ardia::desktop {
+void UninstallDesktopExtensionInstallPrompt() { ++extension_install_prompt_uninstalls; }
+void UninstallDesktopExtensionRequests() { ++extension_request_uninstalls; }
 }
 void ac_engine_set_event_sink(void*, void*) {}
 class BrowserWindowInterface;
@@ -232,6 +236,7 @@ int main() {
     assert(!g_ardia_linux_present_companion);
     assert(extension_install_prompt_uninstalls == 1);
     assert(extension_side_panel_uninstalls == 1);
+    assert(extension_request_uninstalls == 1);
     assert(!host.keep_alive_ && !remote_debugging_keep_alive && live_keep_alives == 0);
     LaunchedWithRemoteDebugging();
     host.StopLibrary();
@@ -245,6 +250,7 @@ int main() {
     host.FailStart("library missing");
     assert(extension_install_prompt_uninstalls == 2);
     assert(extension_side_panel_uninstalls == 2);
+    assert(extension_request_uninstalls == 2);
     assert(!g_ardia_linux_present_companion);
     assert(!host.keep_alive_ && !remote_debugging_keep_alive && live_keep_alives == 0);
   }
