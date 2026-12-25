@@ -718,7 +718,10 @@ class LinuxAppHost : public BrowserCollectionObserver,
         weak_factory_.GetWeakPtr());
     ardia::desktop::InstallDesktopExtensionInstallPrompt(emit_bridge);
     ardia::desktop::InstallDesktopExtensionSidePanel(emit_bridge);
-    ardia::desktop::InstallDesktopExtensionRequests(emit_bridge);
+    ardia::desktop::InstallDesktopExtensionRequests(
+        emit_bridge, [](const BrowserWindowInterface* browser) {
+          return TheHost().ParentOfBrowser(browser);
+        });
     if (IsRunningOnWayland()) {
       WaylandHooks hooks;
       hooks.after_dispatch = &LinuxAppHost::OnWaylandDispatched;
