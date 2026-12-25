@@ -217,6 +217,26 @@ fn settings_reads_my_filters_and_saves_them_only_over_what_it_read() {
 
 use ardia_app::content_blocker::{LAUNCH_READ_FOR, LAUNCH_READ_LONGEST_WAIT, LAUNCH_RECOVERY_FOR};
 
+fn features_status(app: &AppCoordinator) -> Value {
+    let method = ardia_app::control_ops::table::find("features.status").expect("listed");
+    let ardia_app::control_ops::table::Run::Later(run) = method.run else {
+        panic!("features.status answers later");
+    };
+    let (sender, answers) = std::sync::mpsc::channel();
+    run(
+        app,
+        0,
+        json!({}),
+        Box::new(move |answer| {
+            let _ = sender.send(answer);
+        }),
+    );
+    answers
+        .recv_timeout(Duration::from_secs(30))
+        .expect("features.status answers")
+        .expect("a status")
+}
+
 struct SlowLaunch {
     extension: Option<tempfile::TempDir>,
     app: Arc<AppCoordinator>,
@@ -370,9 +390,7 @@ impl SlowLaunch {
     }
 
     fn features_status(&self) -> Value {
-        let method = ardia_app::control_ops::table::find("features.status").expect("listed");
-        ardia_app::control_ops::table::answer_now(&self.app, 0, method, &json!({}))
-            .expect("features.status answers")
+        features_status(&self.app)
     }
 
     fn reads(&self) -> usize {
@@ -552,9 +570,7 @@ fn a_launch_deadline_spent_warming_still_marks_the_blocker_unavailable() {
         app.content_blocker()
             .is_some_and(|view| view.stats.error.is_some())
     });
-    let method = ardia_app::control_ops::table::find("features.status").expect("listed");
-    let status = ardia_app::control_ops::table::answer_now(&app, 0, method, &json!({}))
-        .expect("features.status answers");
+    let status = features_status(&app);
     assert_eq!(status["adBlocker"]["loaded"], true);
     assert_eq!(status["adBlocker"]["error"], "unavailable");
 }

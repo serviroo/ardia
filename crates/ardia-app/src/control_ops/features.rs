@@ -1,16 +1,17 @@
+use std::path::PathBuf;
+
 use ardia_ui::host::UpdaterState;
 use ardia_ui::site::model::ContentBlockerView;
 use ardia_ui::sync_api::FolderInfo;
 use serde_json::{Value, json};
 
-use super::table::{SocketMethod, method};
+use super::table::{Done, SocketMethod, method};
 use crate::coordinator::AppCoordinator;
-use crate::ipc::ControlError;
 
 pub const BLOCKER_UNAVAILABLE: &str = "unavailable";
 
 pub const METHODS: &[SocketMethod] = &[method! {
-    "features.status", false, Now(status), "{platform, updates: {started, startsOnLaunch, buildConfigured, backendAvailable, backendStart, configured?, notSetUp?, buildNotSetUp?, channel?, canCheck?, version?}, adBlocker: {loaded, ready, enabled, settingsAvailable, lists, enabledLists, failedLists, networkFilters, cosmeticFilters, error}, syncCopy}",
+    "features.status", false, Later(status), "{platform, updates: {started, startsOnLaunch, buildConfigured, backendAvailable, backendStart, configured?, notSetUp?, buildNotSetUp?, channel?, canCheck?, version?}, adBlocker: {loaded, ready, enabled, settingsAvailable, lists, enabledLists, failedLists, networkFilters, cosmeticFilters, error}, syncCopy}",
     "What Settings shows for the features a packaged build must ship working, read without changing anything from the same state and copy Settings renders: the platform, Updates (started, whether this platform starts it at launch, whether this instance is set up, whether this build carries update config, whether its updater backend loads and how its start went, and the not-set-up line Settings › Updates would show), the built-in ad blocker (loaded, ready, on, list and filter counts, whether Settings' Content Blocking toggles are available, and a fixed error code) and the Sync sentences Settings builds from its platform words",
     params()
 }];
@@ -120,9 +121,16 @@ pub fn sync_copy(ordinary_folder: Option<&str>) -> Vec<String> {
     copy
 }
 
-fn status(c: &AppCoordinator, _: u64, _: &Value) -> Result<Value, ControlError> {
-    let folder = crate::sync_engine::ordinary_default_folder();
-    Ok(json!({
+fn status(c: &AppCoordinator, _: u64, _: Value, done: Done) {
+    status_with(c, done, crate::sync_engine::ordinary_default_folder);
+}
+
+fn status_with(
+    c: &AppCoordinator,
+    done: Done,
+    find_folder: impl FnOnce() -> Option<PathBuf> + Send + 'static,
+) {
+    let mut status = json!({
         "platform": platform(),
         "updates": updates_row(
             crate::updater::peek_state().as_ref(),
@@ -134,14 +142,24 @@ fn status(c: &AppCoordinator, _: u64, _: &Value) -> Result<Value, ControlError> 
             },
         ),
         "adBlocker": blocker_row(c.content_blocker_view().as_ref()),
-        "syncCopy": sync_copy(folder.as_ref().map(|folder| folder.to_string_lossy()).as_deref()),
-    }))
+    });
+    let started =
+        crate::counted::thread_under("features-status", crate::counted::token(), move || {
+            let folder = find_folder();
+            let folder = folder.as_ref().map(|folder| folder.to_string_lossy());
+            status["syncCopy"] = json!(sync_copy(folder.as_deref()));
+            done(Ok(status));
+        });
+    if let Err(problem) = started {
+        log::warn!("features.status: couldn't start its folder search: {problem}");
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use ardia_ui::site::model::{BlockerList, BlockerStats};
+    use std::sync::Arc;
 
     fn build(configured: bool, backend_available: bool, starts_on_launch: bool) -> UpdatesBuild {
         UpdatesBuild {
@@ -236,6 +254,41 @@ mod tests {
     fn features_status_reads_the_updater_without_starting_it() {
         assert!(crate::updater::peek_state().is_none());
         assert!(crate::updater::peek_state().is_none());
+    }
+
+    #[test]
+    fn features_status_never_waits_for_a_cloud_folder_on_a_dead_drive() {
+        let app = AppCoordinator::new(
+            Arc::new(ardia_state::BrowserStore::in_memory(
+                ardia_state::BrowserState::from_session(
+                    ardia_state::persistence::session::SessionData::fresh(Default::default()),
+                    0,
+                ),
+                ardia_state::ids::IdGen::with_launch("features-status"),
+            )),
+            Arc::new(ardia_engine::MockBrowserEngine::started()),
+            crate::CoordinatorConfig::default(),
+        );
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let (sender, answers) = std::sync::mpsc::channel();
+        status_with(
+            &app,
+            Box::new(move |answer| {
+                let _ = sender.send(answer);
+            }),
+            move || {
+                let _ = released.recv();
+                None
+            },
+        );
+        assert!(answers.try_recv().is_err(), "the folder search still runs");
+        release.send(()).unwrap();
+        let answer = answers
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("an answer")
+            .expect("a status");
+        assert_eq!(answer["platform"], platform());
+        assert!(answer["syncCopy"].is_array());
     }
 
     #[test]
