@@ -3,11 +3,12 @@ use ardia_engine::{BrowserEngine, EngineTabId, TabCommand};
 use crate::coordinator::AppCoordinator;
 
 impl AppCoordinator {
-    pub(super) fn close_unshown_popup(&self, engine: &dyn BrowserEngine, popup: EngineTabId) {
-        let gone = engine
-            .tab_command(popup, TabCommand::CloseNow)
-            .map_or_else(|problem| problem.is_gone(), |()| true);
-        if gone {
+    pub(super) fn close_popup_page(&self, engine: &dyn BrowserEngine, popup: EngineTabId) {
+        let closed = engine.tab_command(popup, TabCommand::CloseNow);
+        if let Err(problem) = &closed {
+            log::debug!("the extension popup {popup} didn't close: {problem}");
+        }
+        if closed.map_or_else(|problem| problem.is_gone(), |()| true) {
             self.post(move |app| app.popup_tab_gone(popup));
         }
     }
@@ -15,12 +16,18 @@ impl AppCoordinator {
 
 #[cfg(test)]
 mod tests {
-    use ardia_engine::{BrowserEngine as _, ExtensionViewKind};
+    use ardia_engine::mock::MockCall;
+    use ardia_engine::{
+        BrowserEngine as _, EngineBackend, EngineEvent, ExtensionViewKind, TabCommand,
+    };
+    use serde_json::json;
+
+    use crate::tab_lifecycle::tests::World;
 
     #[test]
     fn a_popup_whose_close_is_never_reported_is_forgotten() {
         let _scope = crate::control_scope::ControlScope::isolated();
-        let world = crate::tab_lifecycle::tests::World::new(0);
+        let world = World::new(0);
         let app = &world.app;
         let window = app.store().snapshot().window_order[0].clone();
         let opened = world
@@ -35,10 +42,41 @@ mod tests {
             .unwrap()
             .expect("a popup");
         app.bridge.lock().popup_tabs.insert(opened, window);
-        app.close_unshown_popup(world.engine.as_ref(), opened);
+        app.close_popup_page(world.engine.as_ref(), opened);
         drop(app.feed.take_counted());
         assert!(!world.engine.live_tabs().contains(&opened));
         world.pump();
         assert!(app.bridge.lock().popup_tabs.is_empty());
+    }
+
+    #[test]
+    fn a_popup_closed_in_the_round_that_opened_it_is_never_listed() {
+        let _scope = crate::control_scope::ControlScope::isolated();
+        let world = World::on(EngineBackend::Windows, 0);
+        let app = &world.app;
+        let url = Some("chrome-extension://alpha/popup.html");
+        world.engine.set_extension_popup("alpha", url);
+        let tab = app.engine_tab(&world.front);
+        let pages = world.engine.live_tabs();
+        let before = app.store().snapshot();
+        let strips = app.bridge.lock().strip_tabs.clone();
+        let shortcut = json!({ "extensionId": "alpha" });
+        world.engine.emit(EngineEvent::ExtensionActionPopup {
+            tab,
+            popup: shortcut.clone(),
+        });
+        world
+            .engine
+            .emit(EngineEvent::ExtensionActionShortcut { tab, shortcut });
+        world.pump();
+        let closed = |call: &&MockCall| matches!(call, MockCall::Tab(_, TabCommand::CloseNow));
+        assert_eq!(world.engine.calls().iter().filter(closed).count(), 1);
+        assert_eq!(world.engine.live_tabs(), pages);
+        let after = app.store().snapshot();
+        assert_eq!(after.tabs, before.tabs);
+        assert_eq!(after.windows, before.windows);
+        let bridge = app.bridge.lock();
+        assert!(bridge.popups.is_empty() && bridge.popup_tabs.is_empty());
+        assert_eq!(bridge.strip_tabs, strips);
     }
 }

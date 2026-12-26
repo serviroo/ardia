@@ -1006,7 +1006,7 @@ impl AppCoordinator {
                 Ok(view) => Some(view),
                 Err(problem) => {
                     log::warn!("the popup of {extension_id} can't be shown: {problem}");
-                    self.close_unshown_popup(engine.as_ref(), opened);
+                    self.close_popup_page(engine.as_ref(), opened);
                     return;
                 }
             }
@@ -1094,18 +1094,12 @@ impl AppCoordinator {
         }) else {
             return;
         };
-        self.bridge.lock().popup_tabs.remove(&entry.engine_tab);
         if let Some(side) = self.side() {
             let view = side.borrow_mut().views.remove(&entry.engine_tab);
             drop(view);
         }
-        if let Some(engine) = self.engine()
-            && let Err(problem) = engine.tab_command(entry.engine_tab, TabCommand::CloseNow)
-        {
-            log::debug!(
-                "the popup of {} was already gone: {problem}",
-                entry.extension_id
-            );
+        if let Some(engine) = self.engine() {
+            self.close_popup_page(engine.as_ref(), entry.engine_tab);
         }
         self.signal.emit(HostTopics::EXTENSIONS);
     }
@@ -1916,7 +1910,11 @@ impl AppCoordinator {
     }
 
     pub(crate) fn popup_tab_gone(&self, tab: EngineTabId) {
-        let window = self.bridge.lock().popup_tabs.remove(&tab);
+        let window = {
+            let mut bridge = self.bridge.lock();
+            bridge.strip_tabs.remove(&tab);
+            bridge.popup_tabs.remove(&tab)
+        };
         let Some(window) = window else {
             return;
         };
@@ -2376,6 +2374,7 @@ mod tests {
                 .set_extension_popup("alpha", Some("chrome-extension://alpha/popup.html"));
             let pages = world.engine.live_tabs();
             let before = app.store().snapshot();
+            let strips = app.bridge.lock().strip_tabs.clone();
             let opening = world.engine.subscribe();
             let engine = Arc::clone(&world.engine);
             let lost = Arc::new(AtomicUsize::new(0));
@@ -2400,6 +2399,7 @@ mod tests {
             assert_eq!(after.windows, before.windows);
             assert!(app.bridge.lock().popup_tabs.is_empty());
             assert!(app.bridge.lock().popups.is_empty());
+            assert_eq!(app.bridge.lock().strip_tabs, strips);
         }
     }
 
