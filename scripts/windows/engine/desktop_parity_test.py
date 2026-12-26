@@ -206,6 +206,7 @@ class DesktopHostParityTests(unittest.TestCase):
                 self.assertEqual(sorted(wanted - owned), sorted(DESKTOP_EXTENSION_HOOK_GAPS))
         for name, reason in DESKTOP_EXTENSION_HOOK_GAPS.items():
             self.assertGreaterEqual(len(reason), 20, name)
+
     def test_both_hosts_answer_extension_popups_for_their_lifetime(self):
         self.assertIn('ardia::desktop::InstallDesktopExtensionRequests(', body(self.linux, r'bool StartLibrary\('))
         self.assertIn('ardia::desktop::InstallDesktopExtensionRequests(', body(self.win_host, r'void Host::Start\(\)'))
@@ -221,7 +222,7 @@ class DesktopHostParityTests(unittest.TestCase):
                     self.assertGreater(placed.index(moved), placed.index('hosted.parent = '))
         self.assertIn('return TheHost().ParentOfBrowser(browser);', body(self.linux, r'bool StartLibrary\('))
         self.assertIn('return ParentId(entry.second.parent);', body(self.win_host, r'void Host::Start\(\)'))
-        self.assertIn('InstallDesktopExtensionRequests(\n        emit_bridge, ask_app, [](',
+        self.assertIn('InstallDesktopExtensionRequests(\n        emit_bridge, ask, [](',
                       body(self.linux, r'bool StartLibrary\('))
         self.assertRegex(body(self.win_host, r'void Host::Start\(\)'),
                          r'InstallDesktopExtensionRequests\([^}]*\}\),\s*base::BindRepeating\(&AskQuestion\),')
@@ -272,13 +273,18 @@ class DesktopHostParityTests(unittest.TestCase):
                                  r'base::BindOnce\(&DesktopExtensionView::CloseSoon,\s*view->weak_factory_')
         self.assertNotIn('RegisterWillDetach', view)
         self.assertIn('AnswerPopupRequest();', body(view, r'void DesktopExtensionView::OnLoaded\(\)'))
-        self.assertRegex(body(view, r'void DesktopExtensionView::ShowInactive\(\)'),
-                         r'widget_->ShowInactive\(\);\s*AnswerPopupRequest\(\);')
+        self.assertRegex(body(view, r'void DesktopExtensionView::TakenByApp\(\)'),
+                         r'taken_by_app_ = true;\s*AnswerPopupRequest\(\);')
         self.assertRegex(body(view, r'void DesktopExtensionView::AnswerPopupRequest\(\)'),
-                         r'if \(!host_->has_loaded_once\(\)\) \{\s*return;\s*\}\s*const bool drawn =\s*'
+                         r'const bool drawn =\s*'
                          r'host_->IsRendererLive\(\) && host_->document_element_available\(\);\s*'
-                         r'if \(!drawn \|\| widget_->IsVisible\(\)\) \{\s*'
+                         r'if \(PopupRequestIsOver\(host_->has_loaded_once\(\), drawn, taken_by_app_\)\) \{\s*'
                          r'AnswerExtensionPopup\(popup_request_, drawn \? host_\.get\(\) : nullptr\);')
+        for host, signature in ((self.win_host, r'void Host::DispatchExtensionViewOp\('),
+                                (self.linux, r'void DispatchExtensionViewOp\(')):
+            self.assertRegex(body(host, signature),
+                             r'DesktopNativeViewReply\(handle\)\);\s*if \(handle != 0\) \{\s*'
+                             r'hosted\.view->TakenByApp\(\);\s*\}\s*return;')
 
     def test_windows_install_prompts_name_profiles_the_way_the_host_does(self):
         profiles = strip_comments((WIN / 'profiles.cc').read_text())

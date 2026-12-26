@@ -3523,6 +3523,9 @@ class LinuxAppHost : public BrowserCollectionObserver,
                      : X11WindowOfNative(native))
               : 0;
       reply.SendValue(ardia::desktop::DesktopNativeViewReply(handle));
+      if (handle != 0) {
+        hosted.view->TakenByApp();
+      }
       return;
     }
     if (op == "hasLiveFrame") {

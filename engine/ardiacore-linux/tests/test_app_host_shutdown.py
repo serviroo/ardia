@@ -135,12 +135,10 @@ struct WaylandHooks {};
 void InstallWaylandHooks(WaylandHooks) {}
 int extension_install_prompt_uninstalls = 0;
 int extension_side_panel_uninstalls = 0;
-namespace ardia::desktop {
-void UninstallDesktopExtensionInstallPrompt() { ++extension_install_prompt_uninstalls; }
-void UninstallDesktopExtensionSidePanel() { ++extension_side_panel_uninstalls; }
 int extension_request_uninstalls = 0;
 namespace ardia::desktop {
 void UninstallDesktopExtensionInstallPrompt() { ++extension_install_prompt_uninstalls; }
+void UninstallDesktopExtensionSidePanel() { ++extension_side_panel_uninstalls; }
 void UninstallDesktopExtensionRequests() { ++extension_request_uninstalls; }
 }
 void ac_engine_set_event_sink(void*, void*) {}

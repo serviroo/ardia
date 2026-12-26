@@ -600,6 +600,9 @@ void Host::Start() {
       }),
       ProfileDisplayNames());
   ardia::desktop::InstallDesktopExtensionSidePanel(
+      base::BindRepeating([](base::DictValue event) {
+        Emit("bridge", std::move(event));
+      }));
   ardia::desktop::InstallDesktopExtensionRequests(
       base::BindRepeating([](base::DictValue event) {
         Emit("bridge", std::move(event));
@@ -1285,8 +1288,11 @@ void Host::DispatchExtensionViewOp(HostedExtensionView& hosted,
     HWND hwnd = ardia::desktop::WantsDesktopPageView(args)
                     ? WindowOfNative(hosted.view->native_window())
                     : nullptr;
-    std::move(reply).Run(ardia::desktop::DesktopNativeViewReply(
-        hwnd && ::IsWindow(hwnd) ? ParentId(hwnd) : 0));
+    const uint64_t handle = hwnd && ::IsWindow(hwnd) ? ParentId(hwnd) : 0;
+    std::move(reply).Run(ardia::desktop::DesktopNativeViewReply(handle));
+    if (handle != 0) {
+      hosted.view->TakenByApp();
+    }
     return;
   }
   if (op == "hasLiveFrame") {
