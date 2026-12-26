@@ -2351,7 +2351,6 @@ void Host::OnTabStripModelChanged(TabStripModel* tab_strip_model,
     return;
   }
   if (change.type() == TabStripModelChange::kInserted) {
-    ardia::desktop::EndExtensionPopupOfMovedTab(browser);
     for (const auto& inserted : change.GetInsert()->contents) {
       WatchAutoplay(inserted.contents);
     }

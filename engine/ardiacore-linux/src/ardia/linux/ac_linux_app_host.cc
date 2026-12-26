@@ -3838,7 +3838,6 @@ class LinuxAppHost : public BrowserCollectionObserver,
       return;
     }
     if (change.type() == TabStripModelChange::kInserted) {
-      ardia::desktop::EndExtensionPopupOfMovedTab(browser);
       if (core_.creating_tab() || core_.moving_tab()) {
         return;
       }
