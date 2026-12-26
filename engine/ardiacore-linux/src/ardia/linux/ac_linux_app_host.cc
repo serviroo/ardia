@@ -719,7 +719,7 @@ class LinuxAppHost : public BrowserCollectionObserver,
     ardia::desktop::InstallDesktopExtensionInstallPrompt(emit_bridge);
     ardia::desktop::InstallDesktopExtensionSidePanel(emit_bridge);
     ardia::desktop::InstallDesktopExtensionRequests(
-        emit_bridge, [](const BrowserWindowInterface* browser) {
+        emit_bridge, ask, [](const BrowserWindowInterface* browser) {
           return TheHost().ParentOfBrowser(browser);
         });
     if (IsRunningOnWayland()) {

@@ -604,6 +604,7 @@ void Host::Start() {
       base::BindRepeating([](base::DictValue event) {
         Emit("bridge", std::move(event));
       }),
+      base::BindRepeating(&AskQuestion),
       [](const BrowserWindowInterface* browser) {
         for (const auto& entry : Host::Get()->hosted_) {
           if (entry.first == browser) {
