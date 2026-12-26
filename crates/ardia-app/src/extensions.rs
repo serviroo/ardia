@@ -17,6 +17,7 @@ mod commands;
 mod icons;
 mod popup_focus;
 pub(crate) mod popup_height;
+mod popup_lost;
 mod side_panel_close;
 
 pub(crate) use icons::TabActions;
@@ -1005,7 +1006,7 @@ impl AppCoordinator {
                 Ok(view) => Some(view),
                 Err(problem) => {
                     log::warn!("the popup of {extension_id} can't be shown: {problem}");
-                    let _ = engine.tab_command(opened, TabCommand::CloseNow);
+                    self.close_unshown_popup(engine.as_ref(), opened);
                     return;
                 }
             }
@@ -2358,6 +2359,48 @@ mod tests {
             world.engine.live_tabs().contains(&renewed),
             "the front tab still owns the reopened page"
         );
+    }
+
+    #[test]
+    fn a_popup_lost_while_it_opens_is_never_listed_and_never_stays_noted() {
+        use ardia_engine::{BrowserEngine as _, EngineEvent};
+
+        for reported in [true, false] {
+            let _scope = crate::control_scope::ControlScope::isolated();
+            let world =
+                crate::tab_lifecycle::tests::World::on(ardia_engine::EngineBackend::Windows, 0);
+            let app = &world.app;
+            let window = app.store().snapshot().window_order[0].clone();
+            world
+                .engine
+                .set_extension_popup("alpha", Some("chrome-extension://alpha/popup.html"));
+            let pages = world.engine.live_tabs();
+            let before = app.store().snapshot();
+            let opening = world.engine.subscribe();
+            let engine = Arc::clone(&world.engine);
+            let lost = Arc::new(AtomicUsize::new(0));
+            let losing = Arc::clone(&lost);
+            opening.set_tap(move |event| {
+                if let EngineEvent::TabActivated { tab, .. } = event
+                    && losing.fetch_add(1, Ordering::Relaxed) == 0
+                {
+                    if reported {
+                        engine.tab_command(*tab, TabCommand::CloseNow).unwrap();
+                    } else {
+                        engine.remove_tab_losing_its_events(*tab);
+                    }
+                }
+            });
+            app.open_extension_popup(&window, &world.front, "alpha", None, Some(1));
+            assert!(lost.load(Ordering::Relaxed) > 0, "the popup opened");
+            assert_eq!(world.engine.live_tabs(), pages, "and was lost");
+            world.pump();
+            let after = app.store().snapshot();
+            assert_eq!(after.tabs, before.tabs);
+            assert_eq!(after.windows, before.windows);
+            assert!(app.bridge.lock().popup_tabs.is_empty());
+            assert!(app.bridge.lock().popups.is_empty());
+        }
     }
 
     #[test]
